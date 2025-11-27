@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quantum-evolution-core
+  namespace: quantum-ai-evolution
+spec:
+  replicas: 100
+  selector:
+    matchLabels:
+      app: quantum-evolution
+  template:
+    metadata:
+      labels:
+        app: quantum-evolution
+    spec:
+      containers:
+      - name: evolution-worker
+        image: quantum-ai-evolution:latest
+        resources:
+          requests:
+            cpu: 4
+            memory: 16Gi
+            nvidia.com/gpu: 2
+          limits:
+            cpu: 8
+            memory: 32Gi
+            nvidia.com/gpu: 4
+        env:
+        - name: EVOLUTION_MODE
+          value: "quantum"
+        - name: GPU_ENABLED
+          value: "true"
+        ports:
+        - containerPort: 8080
+        - containerPort: 9090
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: quantum-evolution-service
+  namespace: quantum-ai-evolution
+spec:
+  selector:
+    app: quantum-evolution
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+  - name: grpc
+    port: 9090
+    targetPort: 9090
+  type: LoadBalancer
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: evolution-cleanup
+  namespace: quantum-ai-evolution
+spec:
+  schedule: "0 */6 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: cleanup
+            image: busybox:1.28
+            command:
+            - /bin/sh
+            - -c
+            - find /tmp -name "*.tmp" -mtime +1 -delete
+          restartPolicy: OnFailure
